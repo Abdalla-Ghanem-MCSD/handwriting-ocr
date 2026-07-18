@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complex OCR — Handwritten Arabic</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--g:#8FC63F;--g2:#76A82F;--bg:#f4f7f1;--ink:#3c3d3f;--line:#e6eade;--card:#fff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;
+       display:flex;flex-direction:column;align-items:center;padding:40px 20px}
+
+  .logo-wrap{display:flex;align-items:center;gap:12px;margin-bottom:36px}
+  .logo-wrap img{height:42px}
+  .logo-wrap h1{font-size:20px;font-weight:800}
+  .logo-wrap .sub{font-size:11px;color:var(--g);font-weight:600;letter-spacing:1.5px;margin-top:2px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;
+        padding:34px;width:min(560px,100%);box-shadow:0 4px 24px rgba(0,0,0,.05)}
+
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;
+         padding:5px 14px;border-radius:20px;margin-bottom:16px;font-weight:600}
+  .badge.ok{background:rgba(143,198,63,.12);color:var(--g2);border:1px solid rgba(143,198,63,.3)}
+  .badge.fail{background:#fff0f0;color:#c0392b;border:1px solid #fcc}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--g);animation:pulse 1.2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  .engine-row{display:flex;gap:8px;margin-bottom:20px}
+  .eng-btn{flex:1;padding:10px 8px;border-radius:12px;border:1.5px solid var(--line);
+           background:#fff;font-family:'Sora',sans-serif;font-size:12px;font-weight:600;
+           cursor:pointer;transition:all .2s;text-align:center;line-height:1.4}
+  .eng-btn .icon{font-size:18px;display:block;margin-bottom:3px}
+  .eng-btn .hint{font-size:10px;font-weight:400;color:#aaa;margin-top:2px;display:block}
+  .eng-btn.active{border-color:var(--g);background:rgba(143,198,63,.08);color:var(--g2)}
+
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:38px 24px;
+        text-align:center;cursor:pointer;transition:border-color .2s,background .2s;
+        position:relative;margin-bottom:20px}
+  .drop:hover,.drop.over{border-color:var(--g);background:rgba(143,198,63,.04)}
+  .drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+  .drop .icon{font-size:38px;margin-bottom:8px}
+  .drop .lbl{font-size:14px;font-weight:600}
+  .drop .hint{font-size:12px;color:#9aa;margin-top:5px}
+  .drop .chosen{font-size:12px;color:var(--g2);font-weight:600;margin-top:8px;display:none}
+
+  .btn{width:100%;padding:15px;border-radius:13px;font-size:15px;font-weight:700;
+       font-family:'Sora',sans-serif;background:linear-gradient(135deg,var(--g),var(--g2));
+       color:#fff;border:none;cursor:pointer;transition:transform .15s,box-shadow .15s}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(118,168,47,.3)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+
+  #progress{display:none;margin-top:24px}
+  .pbar-wrap{background:#eee;border-radius:99px;height:8px;overflow:hidden;margin-bottom:10px}
+  .pbar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
+             border-radius:99px;width:0%;transition:width .5s ease}
+  .pstatus{font-size:13px;color:#666;text-align:center}
+  .ppage{font-size:11px;color:#bbb;text-align:center;margin-top:3px}
+
+  /* data-flow animation */
+  .data-flow{display:flex;align-items:center;justify-content:center;gap:0;margin:20px 0 8px;height:56px}
+  .df-icon{font-size:28px;flex-shrink:0}
+  .df-track{flex:1;height:24px;position:relative;overflow:hidden;margin:0 8px}
+  .df-road{position:absolute;top:50%;left:0;right:0;height:2px;
+           background:linear-gradient(90deg,transparent,var(--line),transparent);transform:translateY(-50%)}
+  .df-packet{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;
+             background:var(--g);transform:translateY(-50%);opacity:0}
+  .df-packet.p1{animation:fly 1.8s ease-in-out infinite 0s}
+  .df-packet.p2{animation:fly 1.8s ease-in-out infinite .6s}
+  .df-packet.p3{animation:fly 1.8s ease-in-out infinite 1.2s}
+  .df-packet.ret{background:var(--g2);animation:flyback 1.8s ease-in-out infinite .3s}
+  .df-packet.ret2{background:var(--g2);animation:flyback 1.8s ease-in-out infinite .9s}
+  @keyframes fly{
+    0%{left:-5%;opacity:0} 10%{opacity:1} 90%{opacity:1} 100%{left:105%;opacity:0}
+  }
+  @keyframes flyback{
+    0%{left:105%;opacity:0} 10%{opacity:1} 90%{opacity:1} 100%{left:-5%;opacity:0}
+  }
+
+  #done{display:none;margin-top:24px;text-align:center}
+  .dl-btn{display:inline-flex;align-items:center;gap:10px;padding:13px 28px;
+          border-radius:13px;background:linear-gradient(135deg,var(--g),var(--g2));
+          color:#fff;font-weight:700;font-size:15px;text-decoration:none;
+          box-shadow:0 6px 20px rgba(118,168,47,.25)}
+  .restart{display:block;margin-top:12px;font-size:13px;color:#aaa;cursor:pointer;
+           background:none;border:none;font-family:'Sora',sans-serif;text-decoration:underline}
+
+  .preview{margin-top:20px;max-height:400px;overflow-y:auto;border:1px solid var(--line);
+           border-radius:12px;background:#fafcf8;text-align:left}
+  .pg{padding:14px 16px;border-bottom:1px solid var(--line)}
+  .pg:last-child{border:none}
+  .pg-head{font-size:11px;font-weight:700;color:var(--g2);margin-bottom:6px;letter-spacing:.5px}
+  .pg-text{font-size:13px;line-height:1.8;white-space:pre-wrap;direction:rtl;text-align:right;font-family:Arial}
+
+  .err{color:#e74c3c;font-size:13px;margin-top:12px;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="logo-wrap">
+  <img src="/logo.png" alt="TransHome" onerror="this.style.display='none'">
+  <div>
+    <h1>Complex OCR</h1>
+    <div class="sub">HANDWRITTEN ARABIC · AI TRANSHOME MODEL</div>
+  </div>
+</div>
+
+<div class="card">
+
+  <!-- Engine selector -->
+  <div class="engine-row">
+    <button class="eng-btn active" id="btnTesseract" onclick="setEngine('tesseract')">
+      <span class="icon">🔍</span>
+      Tesseract OCR
+      <span class="hint">Fast · Printed Arabic</span>
+    </button>
+    <button class="eng-btn" id="btnOllama" onclick="setEngine('ollama')" style="opacity:.45;cursor:not-allowed" title="llama3.2-vision not supported by this Ollama build" disabled>
+      <span class="icon">🤖</span>
+      Ollama Vision
+      <span class="hint">Not available on this build</span>
+    </button>
+  </div>
+
+  {% if ollama_ok %}
+  <div class="badge ok"><span class="dot"></span> Ollama ready — {{ ollama_model }}</div>
+  {% endif %}
+
+  <div class="drop" id="drop">
+    <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg">
+    <div class="icon">📄</div>
+    <div class="lbl">Drop PDF or image here</div>
+    <div class="hint">Handwritten Arabic scans · PDF / PNG / JPG</div>
+    <div class="chosen" id="chosen"></div>
+  </div>
+
+  <button class="btn" id="startBtn" onclick="startJob()">✨ Extract Handwritten Text</button>
+
+  <div id="progress">
+    <div class="data-flow">
+      <div class="df-icon">📄</div>
+      <div class="df-track">
+        <div class="df-road"></div>
+        <div class="df-packet p1"></div>
+        <div class="df-packet p2"></div>
+        <div class="df-packet p3"></div>
+        <div class="df-packet ret"></div>
+        <div class="df-packet ret2"></div>
+      </div>
+      <div class="df-icon">🧠</div>
+    </div>
+    <div id="pctDisplay" style="text-align:center;font-size:42px;font-weight:800;color:var(--g2);line-height:1;margin:4px 0 8px;letter-spacing:-1px">0%</div>
+    <div class="pbar-wrap"><div class="pbar-fill" id="pbarFill"></div></div>
+    <div class="pstatus" id="pstatus">Starting…</div>
+    <div class="ppage" id="ppage"></div>
+  </div>
+
+  <div id="done">
+    <a class="dl-btn" id="dlLink" href="#">⬇ Download Word Document</a>
+    <div class="preview" id="preview"></div>
+    <button class="restart" onclick="restart()">← Process another file</button>
+  </div>
+
+  <div class="err" id="errMsg"></div>
+</div>
+
+<script>
+let jobId = null, chosenFile = null, pollTimer = null, engine = 'tesseract';
+const $ = id => document.getElementById(id);
+const BASE = window.location.pathname.endsWith('/')
+  ? window.location.pathname
+  : window.location.pathname + '/';
+
+function setEngine(e) {
+  engine = e;
+  $('btnTesseract').classList.toggle('active', e === 'tesseract');
+  $('btnOllama').classList.toggle('active', e === 'ollama');
+}
+
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if(e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+$('fileInput').addEventListener('change', e => { if(e.target.files[0]) setFile(e.target.files[0]); });
+
+function setFile(f) {
+  chosenFile = f;
+  $('chosen').textContent = `📎 ${f.name}  (${(f.size/1024/1024).toFixed(1)} MB)`;
+  $('chosen').style.display = 'block';
+}
+
+async function startJob() {
+  if (!chosenFile) { alert('Select a PDF or image first.'); return; }
+  $('errMsg').textContent = '';
+  $('startBtn').disabled = true;
+  $('progress').style.display = 'block';
+  $('done').style.display = 'none';
+
+  const fd = new FormData();
+  fd.append('file', chosenFile);
+  fd.append('engine', engine);
+
+  let res;
+  try { res = await fetch(BASE + 'upload', { method: 'POST', body: fd }).then(r => r.json()); }
+  catch(e) { showErr('Upload failed: ' + e); return; }
+
+  if (res.error) { showErr(res.error); return; }
+  jobId = res.job_id;
+  poll();
+}
+
+function poll() {
+  pollTimer = setTimeout(async () => {
+    const s = await fetch(BASE + `status/${jobId}`).then(r => r.json());
+    $('pstatus').textContent = s.status_text || s.status;
+    if (s.total > 0) {
+      const pct = Math.round((s.current / s.total) * 100);
+      $('pbarFill').style.width = pct + '%';
+      $('pctDisplay').textContent = pct + '%';
+      $('ppage').textContent = `Page ${s.current} of ${s.total}`;
+    }
+    if (s.status === 'done') { $('pbarFill').style.width='100%'; $('pctDisplay').textContent='100%'; showDone(s); }
+    else if (s.status === 'error') showErr(s.error);
+    else poll();
+  }, 1500);
+}
+
+function showDone(s) {
+  $('progress').style.display = 'none';
+  $('done').style.display = 'block';
+  $('dlLink').href = BASE + `download/${jobId}`;
+
+  const prev = $('preview');
+  prev.innerHTML = '';
+  (s.pages || []).forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'pg';
+    div.innerHTML = `<div class="pg-head">PAGE ${p.page}</div><div class="pg-text">${p.text.replace(/</g,'&lt;')}</div>`;
+    prev.appendChild(div);
+  });
+}
+
+function showErr(msg) {
+  $('errMsg').textContent = msg;
+  $('startBtn').disabled = false;
+  $('progress').style.display = 'none';
+  if (pollTimer) clearTimeout(pollTimer);
+}
+
+function restart() {
+  jobId = null; chosenFile = null;
+  $('fileInput').value = ''; $('chosen').style.display = 'none';
+  $('done').style.display = 'none'; $('progress').style.display = 'none';
+  $('pbarFill').style.width = '0%'; $('errMsg').textContent = '';
+  $('startBtn').disabled = false;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+uploads/
+outputs/
+*.pdf
+*.docx
+*.png
+*.jpg
+!docs/*.png
+test_result.txt
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
